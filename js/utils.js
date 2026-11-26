@@ -100,3 +100,41 @@ export const showErrors = (errors) => {
 /** Komunikat informujący, że konta działają tylko lokalnie (tryb demo). */
 export const DEMO_NOTE =
   '<div class="note">⚠️ DEMO – konta są przechowywane wyłącznie lokalnie w tej przeglądarce (localStorage). Brak serwera; nie używaj prawdziwego hasła.</div>';
+
+/**
+ * Formatuje datę (bez godziny) po polsku, np. „26.11.2027”. Brak daty → „—”.
+ * @param {string|null|undefined} iso Data ISO.
+ * @returns {string}
+ */
+export const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');
+
+/**
+ * Formatuje datę z godziną, np. „26.11.2026, 19:05”. Brak daty → „—”.
+ * @param {string|null|undefined} iso
+ * @returns {string}
+ */
+export const fmtDateTime = (iso) =>
+  iso ? new Date(iso).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+
+/**
+ * Pełny adres strony weryfikacji kodu – zapisywany w kodzie QR biletu.
+ * Działa zarówno lokalnie, jak i na GitHub Pages (bierze bieżący adres aplikacji).
+ * @param {string} code Kod vouchera.
+ * @returns {string} np. „https://…/voucher-shop/#/weryfikuj/VS-AB2C-D3EF”
+ */
+export const verifyUrl = (code) => `${location.origin}${location.pathname}#/weryfikuj/${encodeURIComponent(code)}`;
+
+/**
+ * Plakietka statusu (zamówienia lub kodu) – kolor zależy od wartości.
+ * @param {string} status Klucz statusu, np. 'paid'.
+ * @param {Record<string,string>} labels Mapa etykiet (ORDER_STATUSES / CODE_STATUSES).
+ * @returns {string} Fragment HTML.
+ */
+export const statusBadge = (status, labels) => `<span class="status s-${esc(status)}">${esc(labels[status] || status)}</span>`;
+
+/**
+ * Walidacja siły hasła (te same reguły co przy rejestracji).
+ * @param {string} pass
+ * @returns {boolean}
+ */
+export const isStrongPassword = (pass) => pass.length >= 8 && /[a-zA-Z]/.test(pass) && /\d/.test(pass);

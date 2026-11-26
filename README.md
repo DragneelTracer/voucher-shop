@@ -18,7 +18,41 @@ dzięki czemu w kolejnym etapie można ją podłączyć do backendu z relacyjną
 - **Płatność (symulowana)** – karta lub BLIK, walidacja formularza; dane karty nie są nigdzie zapisywane.
 - **Konta użytkowników** – rejestracja z walidacją, logowanie, wylogowanie, profil z historią zamówień.
   W trybie demo hasła są solone i hashowane SHA-256 (Web Crypto API).
+- **Vouchery z kodem QR (jak bilety)** – każda kupiona sztuka otrzymuje unikalny kod `VS-XXXX-XXXX`.
+  Na ekranie sukcesu i w historii zamówień widać „bilety” z kodem QR, które można pobrać jako **PDF** (A4, gotowy do druku)
+  lub **PNG**. Kod QR prowadzi do strony weryfikacji `#/weryfikuj/<kod>`.
+- **Weryfikacja vouchera** – publiczna strona ze statusem kodu (ważny / wykorzystany / wygasł / unieważniony);
+  administrator może oznaczyć voucher jako wykorzystany.
+- **Panel administracyjny** (rola `admin`):
+  - pulpit ze statystykami (liczba zamówień, przychód, sprzedane vouchery, średnia wartość),
+  - lista **wszystkich zamówień** wszystkich użytkowników – wyszukiwanie, filtr statusu i dat, sortowanie,
+    rozwijane szczegóły z kodami voucherów, zmiana statusu (opłacone / zrealizowane / anulowane …),
+  - lista użytkowników z liczbą zamówień i **resetem hasła** (hasło tymczasowe generowane losowo albo ustawione ręcznie);
+    po resecie użytkownik musi ustawić własne hasło przy najbliższym logowaniu.
 - **Interfejs** – glassmorphism, responsywność (RWD), obsługa klawiatury, `prefers-reduced-motion`.
+
+### Konta demonstracyjne
+
+| Rola | E-mail | Hasło |
+|---|---|---|
+| Administrator | `admin@voucher.pl` | `Admin123!` |
+| Klient (przykładowe zamówienia) | `anna@example.com`, `piotr@example.com` | `Demo1234` |
+
+Konta i przykładowe zamówienia tworzą się automatycznie przy pierwszym uruchomieniu (tryb mock, `localStorage`).
+Aby zacząć od zera, wyczyść dane strony w przeglądarce.
+
+### Trasy (hash routing)
+
+| Trasa | Widok | Dostęp |
+|---|---|---|
+| `#/` | katalog | wszyscy |
+| `#/voucher/<id>` | szczegóły vouchera | wszyscy |
+| `#/koszyk`, `#/platnosc`, `#/sukces` | koszyk, płatność, potwierdzenie z biletami QR | wszyscy |
+| `#/logowanie`, `#/rejestracja` | logowanie, rejestracja | goście |
+| `#/konto` | profil, historia zamówień z biletami QR | zalogowani |
+| `#/zmiana-hasla` | zmiana hasła (wymuszana po resecie) | zalogowani |
+| `#/weryfikuj/<kod>` | weryfikacja vouchera | wszyscy (realizacja: admin) |
+| `#/admin`, `#/admin/zamowienia`, `#/admin/uzytkownicy` | panel administracyjny | tylko admin |
 
 ## 3. Architektura
 
@@ -42,6 +76,11 @@ Dodatkowe mechanizmy:
   hostować aplikację na GitHub Pages bez konfiguracji serwera.
 - **Zdarzenia** – `cartService` emituje `cart:changed`, na które reaguje licznik koszyka w nagłówku.
 - **Bezpieczeństwo** – wszystkie dane użytkownika wstawiane do HTML przechodzą przez `esc()` (ochrona przed XSS).
+- **Role i guard** – `router.js` przed wyświetleniem widoku sprawdza rolę (`admin`) i flagę `mustChangePassword`.
+  To tylko wygoda interfejsu: docelowo uprawnienia weryfikuje serwer (kod 403).
+- **Bilety PDF/PNG** – bilet rysowany jest na `<canvas>` (`lib/ticketRenderer.js`), kod QR generuje
+  biblioteka *qrcode-generator* (MIT, plik w `js/vendor/`, bez CDN). PDF tworzy własny, skomentowany
+  minimalny generator (`lib/pdf.js`) – strona A4 z osadzonym obrazem JPEG, bez zewnętrznych bibliotek.
 
 ## 4. Struktura katalogów
 
@@ -50,6 +89,7 @@ voucher-shop/
 ├── index.html              # szkielet strony, nagłówek z logo, ładowanie modułów
 ├── logo.svg                # logo i favicon
 ├── css/
+│   ├── admin.css           # panel admina, bilety QR, weryfikacja
 │   ├── base.css            # zmienne motywu, typografia, tło
 │   ├── layout.css          # nagłówek, stopka, hero
 │   ├── components.css      # przyciski, chipy filtrów, karty
@@ -65,18 +105,31 @@ voucher-shop/
 │   │   ├── vouchersService.js
 │   │   ├── authService.js
 │   │   ├── cartService.js
-│   │   └── ordersService.js
+│   │   ├── ordersService.js
+│   │   └── adminService.js # panel admina (użytkownicy, reset hasła, zamówienia, kody)
 │   ├── mock/
 │   │   ├── data.js         # dane voucherów i progów cenowych
 │   │   ├── mockDb.js       # „baza” w localStorage + symulacja opóźnienia
+│   │   ├── store.js        # tabele USERS/ORDERS, konto admina, dane demo, migracja, kody VS-XXXX-XXXX
 │   │   ├── vouchersMock.js
 │   │   ├── authMock.js
 │   │   ├── cartMock.js
-│   │   └── ordersMock.js
+│   │   ├── ordersMock.js
+│   │   └── adminMock.js
+│   ├── lib/
+│   │   ├── qr.js           # kod QR jako SVG / na canvasie
+│   │   ├── ticketRenderer.js # rysowanie biletu, eksport PNG i PDF
+│   │   └── pdf.js          # minimalny generator PDF (JPEG → PDF)
+│   ├── vendor/
+│   │   ├── qrcode-generator.min.mjs   # biblioteka QR (MIT)
+│   │   └── LICENSE-qrcode-generator.txt
 │   └── views/
-│       ├── header.js       # licznik koszyka, link konta
+│       ├── header.js       # licznik koszyka, link konta, link „Panel admina”
 │       ├── catalog.js  detail.js  cart.js  payment.js  success.js
-│       ├── login.js  register.js  account.js  notFound.js
+│       ├── login.js  register.js  account.js  changePassword.js  notFound.js
+│       ├── tickets.js      # komponent biletów z QR + przyciski pobierania
+│       ├── verify.js       # weryfikacja kodu vouchera
+│       └── admin.js        # panel administracyjny
 ├── img/                    # zdjęcia voucherów i tło (JPG/WebP)
 └── docs/
     ├── API.md              # specyfikacja planowanych endpointów REST
@@ -118,7 +171,9 @@ Następnie otwórz <http://localhost:8080>. Projekt nie wymaga instalacji zależ
 | Struktura | HTML5 (semantyczne znaczniki, ARIA) |
 | Style | CSS3 – zmienne, Grid, Flexbox, `backdrop-filter`, media queries |
 | Logika | JavaScript ES2022, moduły ES (`type="module"`), `async/await`, Fetch API |
-| Bezpieczeństwo (demo) | Web Crypto API (SHA-256 + sól) |
+| Bezpieczeństwo (demo) | Web Crypto API (SHA-256 + sól, `crypto.getRandomValues` dla kodów i haseł tymczasowych) |
+| Kody QR | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 (MIT) – kopia lokalna w `js/vendor/` |
+| PDF / PNG | Canvas API + własny generator PDF (`js/lib/pdf.js`) |
 | Czcionki | Google Fonts – Inter, Poppins |
 | Hosting | GitHub Pages |
 | Planowany backend | REST + relacyjna baza danych (PostgreSQL) |
@@ -132,7 +187,12 @@ Następnie otwórz <http://localhost:8080>. Projekt nie wymaga instalacji zależ
 ## 9. Ograniczenia wersji demonstracyjnej
 
 - Płatności są symulowane – żadne środki nie są pobierane.
-- Konta i zamówienia w trybie mock istnieją tylko w `localStorage` danej przeglądarki.
+- Konta i zamówienia w trybie mock istnieją tylko w `localStorage` danej przeglądarki – panel admina widzi
+  zamówienia złożone w tej samej przeglądarce (plus przykładowe dane demo).
+- Rola admina i reset hasła działają po stronie klienta wyłącznie na potrzeby prezentacji; w wersji produkcyjnej
+  sprawdza je backend (zob. `docs/API.md`, sekcja „Panel administracyjny”).
+- Kod QR zawiera adres strony weryfikacji tej instancji aplikacji (np. GitHub Pages); w trybie mock status kodu
+  jest znany tylko w przeglądarce, w której złożono zamówienie.
 
 
 ## 10. Źródła zdjęć (CREDITS)

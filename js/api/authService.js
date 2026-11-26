@@ -1,6 +1,6 @@
 /**
  * @file authService.js
- * @description Serwis uwierzytelniania: rejestracja, logowanie, wylogowanie, profil.
+ * @description Serwis uwierzytelniania: rejestracja, logowanie, wylogowanie, profil, zmiana hasła.
  * Przechowuje token (JWT w trybie API) i buforuje dane bieżącego użytkownika.
  */
 import { USE_MOCK } from '../config.js';
@@ -12,10 +12,16 @@ const restImpl = {
   register: (data) => api.post('/auth/register', data),
   login: (data) => api.post('/auth/login', data),
   logout: () => api.post('/auth/logout', {}).catch(() => null),
+  changePassword: (data) => api.post('/auth/change-password', data),
   me: () => (getToken() ? api.get('/users/me').catch(() => null) : Promise.resolve(null)),
 };
 
 const impl = USE_MOCK ? authMock : restImpl;
+
+/**
+ * Profil użytkownika zwracany przez API.
+ * @typedef {{name:string,email:string,role:'user'|'admin',createdAt:string|null,mustChangePassword:boolean}} User
+ */
 
 /** Bufor profilu – unika ponownego pytania serwera przy każdym renderze nagłówka. */
 let currentUser;
@@ -24,7 +30,7 @@ export const authService = {
   /**
    * Rejestruje nowe konto i loguje użytkownika.
    * @param {{name:string,email:string,password:string}} data
-   * @returns {Promise<{name:string,email:string}>}
+   * @returns {Promise<User>}
    */
   async register(data) {
     const { token, user } = await impl.register(data);
@@ -35,12 +41,29 @@ export const authService = {
   /**
    * Loguje użytkownika.
    * @param {{email:string,password:string}} data
-   * @returns {Promise<{name:string,email:string}>}
+   * @returns {Promise<User>}
    */
   async login(data) {
     const { token, user } = await impl.login(data);
     setToken(token);
     return (currentUser = user);
+  },
+
+  /**
+   * Zmienia hasło zalogowanego użytkownika (także wymuszona zmiana po resecie przez admina).
+   * @param {{currentPassword:string,newPassword:string}} data
+   * @returns {Promise<User>} Zaktualizowany profil.
+   */
+  async changePassword(data) {
+    return (currentUser = await impl.changePassword(data));
+  },
+
+  /**
+   * Czy zalogowany użytkownik jest administratorem.
+   * @returns {Promise<boolean>}
+   */
+  async isAdmin() {
+    return (await this.current())?.role === 'admin';
   },
 
   /** Wylogowuje i czyści token. @returns {Promise<void>} */
@@ -52,7 +75,7 @@ export const authService = {
 
   /**
    * Zwraca zalogowanego użytkownika lub null (z bufora, jeśli dostępny).
-   * @returns {Promise<{name:string,email:string}|null>}
+   * @returns {Promise<User|null>}
    */
   async current() {
     if (currentUser === undefined) currentUser = await impl.me();
